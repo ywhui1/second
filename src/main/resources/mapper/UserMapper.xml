@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.group3.activity.mapper.UserMapper">
+
+    <resultMap id="userMap" type="com.group3.activity.entity.User">
+        <id column="id" property="id"/>
+        <result column="username" property="username"/>
+        <result column="password" property="password"/>
+        <result column="real_name" property="realName"/>
+        <result column="role" property="role"/>
+        <result column="student_no" property="studentNo"/>
+        <result column="phone" property="phone"/>
+        <result column="email" property="email"/>
+        <result column="avatar" property="avatar"/>
+        <result column="status" property="status"/>
+        <result column="credit_score" property="creditScore"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <sql id="cols">
+        id, username, password, real_name, role, student_no, phone, email, avatar, status, credit_score, create_time, update_time
+    </sql>
+
+    <select id="selectByUsername" resultMap="userMap">
+        select <include refid="cols"/> from sys_user where username = #{username}
+    </select>
+
+    <select id="selectById" resultMap="userMap">
+        select <include refid="cols"/> from sys_user where id = #{id}
+    </select>
+
+    <select id="selectAll" resultMap="userMap">
+        select <include refid="cols"/> from sys_user order by id
+    </select>
+
+    <insert id="insert" parameterType="com.group3.activity.entity.User" useGeneratedKeys="true" keyProperty="id">
+        insert into sys_user(username, password, real_name, role, student_no, phone, email, avatar, status)
+        values(#{username}, #{password}, #{realName}, #{role}, #{studentNo}, #{phone}, #{email}, #{avatar}, #{status})
+    </insert>
+
+    <update id="update" parameterType="com.group3.activity.entity.User">
+        update sys_user
+        set real_name = #{realName}, phone = #{phone}, email = #{email}, avatar = #{avatar}, student_no = #{studentNo}
+        where id = #{id}
+    </update>
+
+    <update id="updatePassword">
+        update sys_user set password = #{password} where id = #{id}
+    </update>
+
+    <update id="updateCredit">
+        update sys_user set credit_score = least(120, greatest(0, credit_score + #{delta})) where id = #{id}
+    </update>
+</mapper>

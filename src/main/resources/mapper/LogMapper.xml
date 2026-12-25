@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.group3.activity.mapper.LogMapper">
+
+    <resultMap id="logMap" type="com.group3.activity.entity.OperationLog">
+        <id column="id" property="id"/>
+        <result column="user_id" property="userId"/>
+        <result column="username" property="username"/>
+        <result column="module" property="module"/>
+        <result column="action" property="action"/>
+        <result column="request_url" property="requestUrl"/>
+        <result column="params" property="params"/>
+        <result column="ip" property="ip"/>
+        <result column="result" property="result"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.group3.activity.entity.OperationLog" useGeneratedKeys="true" keyProperty="id">
+        insert into operation_log(user_id, username, module, action, request_url, params, ip, result, create_time)
+        values(#{userId}, #{username}, #{module}, #{action}, #{requestUrl}, #{params}, #{ip}, #{result}, #{createTime})
+    </insert>
+
+    <select id="selectPage" resultMap="logMap">
+        select id, user_id, username, module, action, request_url, params, ip, result, create_time
+        from operation_log
+        <where>
+            <if test="keyword != null and keyword != ''">
+                and (username like concat('%', #{keyword}, '%') or action like concat('%', #{keyword}, '%') or module like concat('%', #{keyword}, '%'))
+            </if>
+        </where>
+        order by create_time desc
+        limit #{offset}, #{size}
+    </select>
+
+    <select id="countPage" resultType="long">
+        select count(*) from operation_log
+        <where>
+            <if test="keyword != null and keyword != ''">
+                and (username like concat('%', #{keyword}, '%') or action like concat('%', #{keyword}, '%') or module like concat('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </select>
+</mapper>

@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.group3.activity.mapper.RegistrationMapper">
+
+    <resultMap id="regMap" type="com.group3.activity.entity.Registration">
+        <id column="id" property="id"/>
+        <result column="activity_id" property="activityId"/>
+        <result column="user_id" property="userId"/>
+        <result column="status" property="status"/>
+        <result column="queue_no" property="queueNo"/>
+        <result column="checked_in" property="checkedIn"/>
+        <result column="checkin_time" property="checkinTime"/>
+        <result column="credit_delta" property="creditDelta"/>
+        <result column="apply_time" property="applyTime"/>
+        <result column="review_time" property="reviewTime"/>
+        <result column="reviewer_id" property="reviewerId"/>
+        <result column="remark" property="remark"/>
+        <result column="create_time" property="createTime"/>
+        <result column="activity_title" property="activityTitle"/>
+        <result column="category_name" property="categoryName"/>
+        <result column="user_name" property="userName"/>
+        <result column="real_name" property="realName"/>
+        <result column="student_no" property="studentNo"/>
+        <result column="phone" property="phone"/>
+        <result column="credit_score" property="creditScore"/>
+        <result column="location" property="location"/>
+        <result column="start_time" property="startTime"/>
+        <result column="end_time" property="endTime"/>
+        <result column="reviewed" property="reviewed"/>
+    </resultMap>
+
+    <sql id="joinFrom">
+        from activity_registration r
+        left join activity a on a.id = r.activity_id
+        left join activity_category c on c.id = a.category_id
+        left join sys_user u on u.id = r.user_id
+    </sql>
+
+    <sql id="baseCols">
+        r.id, r.activity_id, r.user_id, r.status, r.queue_no, r.checked_in, r.checkin_time, r.credit_delta,
+        r.apply_time, r.review_time, r.reviewer_id, r.remark, r.create_time,
+        a.title as activity_title, c.category_name, u.username as user_name,
+        u.real_name as real_name, u.student_no, u.phone, u.credit_score, a.location, a.start_time, a.end_time,
+        exists(select 1 from activity_review rv where rv.activity_id = r.activity_id and rv.user_id = r.user_id) as reviewed
+    </sql>
+
+    <select id="selectByActivity" resultMap="regMap">
+        select <include refid="baseCols"/>
+        <include refid="joinFrom"/>
+        <where>
+            r.activity_id = #{activityId}
+            <if test="status != null and status != ''">and r.status = #{status}</if>
+        </where>
+        order by r.status = 'WAITLIST' desc, r.queue_no is null, r.queue_no asc, r.apply_time desc
+    </select>
+
+    <select id="selectByUser" resultMap="regMap">
+        select <include refid="baseCols"/>
+        <include refid="joinFrom"/>
+        where r.user_id = #{userId}
+        order by r.apply_time desc
+    </select>
+
+    <select id="selectByActivityAndUser" resultMap="regMap">
+        select * from activity_registration
+        where activity_id = #{activityId} and user_id = #{userId}
+    </select>
+
+    <select id="selectById" resultMap="regMap">
+        select <include refid="baseCols"/>
+        <include refid="joinFrom"/>
+        where r.id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="com.group3.activity.entity.Registration" useGeneratedKeys="true" keyProperty="id">
+        insert into activity_registration(activity_id, user_id, status, queue_no, checked_in, credit_delta, apply_time, remark)
+        values(#{activityId}, #{userId}, #{status}, #{queueNo}, #{checkedIn}, #{creditDelta}, #{applyTime}, #{remark})
+    </insert>
+
+    <update id="updateStatus" parameterType="com.group3.activity.entity.Registration">
+        update activity_registration
+        set status = #{status}, queue_no = #{queueNo}, checked_in = #{checkedIn},
+            credit_delta = #{creditDelta}, apply_time = #{applyTime}, review_time = #{reviewTime},
+            reviewer_id = #{reviewerId}, remark = #{remark}
+        where id = #{id}
+    </update>
+
+    <update id="promoteWaitlist">
+        update activity_registration
+        set status = 'APPROVED', queue_no = null, review_time = #{reviewTime},
+            reviewer_id = #{reviewerId}, remark = #{remark}, checked_in = 0
+        where id = #{id}
+    </update>
+
+    <update id="markCheckedIn">
+        update activity_registration set checked_in = 1, checkin_time = NOW() where id = #{id}
+    </update>
+
+    <select id="selectApprovedUserIds" resultType="int">
+        select user_id from activity_registration
+        where activity_id = #{activityId} and status = 'APPROVED'
+    </select>
+
+    <select id="countApprovedByActivity" resultType="int">
+        select count(*) from activity_registration
+        where activity_id = #{activityId} and status = 'APPROVED'
+    </select>
+
+    <select id="countWaitlistByActivity" resultType="int">
+        select count(*) from activity_registration
+        where activity_id = #{activityId} and status = 'WAITLIST'
+    </select>
+
+    <select id="countCheckedInByActivity" resultType="int">
+        select count(*) from activity_registration
+        where activity_id = #{activityId} and checked_in = 1
+    </select>
+
+    <select id="nextQueueNo" resultType="int">
+        select coalesce(max(queue_no), 0) + 1 from activity_registration
+        where activity_id = #{activityId} and status = 'WAITLIST'
+    </select>
+
+    <select id="selectFirstWaitlist" resultMap="regMap">
+        select <include refid="baseCols"/>
+        <include refid="joinFrom"/>
+        where r.activity_id = #{activityId} and r.status = 'WAITLIST'
+        order by r.queue_no asc, r.apply_time asc
+        limit 1
+    </select>
+
+    <select id="selectActiveActivitiesByUser" resultMap="com.group3.activity.mapper.ActivityMapper.activityMap">
+        select a.id, a.title, a.category_id, a.location, a.start_time, a.end_time, a.capacity,
+               a.status, a.organizer, c.category_name
+        from activity_registration r
+        join activity a on a.id = r.activity_id
+        left join activity_category c on c.id = a.category_id
+        where r.user_id = #{userId}
+          and r.status in ('PENDING', 'APPROVED', 'WAITLIST')
+          and a.end_time &gt; #{now}
+        order by a.start_time asc
+    </select>
+</mapper>

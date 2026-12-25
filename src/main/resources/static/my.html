@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>我的报名 · 校园活动管理系统</title>
+  <link href="/vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="/css/style.css?v=9" rel="stylesheet">
+</head>
+<body>
+<script src="/vendor/jquery.min.js"></script>
+<script src="/vendor/bootstrap.bundle.min.js"></script>
+<script src="/vendor/echarts.min.js"></script>
+<script src="/js/app.js?v=9"></script>
+
+<nav class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/activities.html">
+      <span class="brand-mark">CA</span>
+      <span class="brand-text"><b>校园活动管理系统</b><small>CAMPUS ACTIVITY</small></span>
+    </a>
+    <div class="navlinks">
+      <a href="/activities.html">活动浏览</a>
+      <a href="/my.html" class="d-none auth-only">我的报名</a>
+      <a href="/admin-activities.html" id="navAdminAct" class="d-none">活动管理</a>
+      <a href="/admin-registrations.html" id="navAdminReg" class="d-none">报名审核</a>
+      <a href="/stats.html" class="d-none auth-only">统计看板</a>
+    </div>
+    <div class="navright" id="navRight"></div>
+  </div>
+</nav>
+
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>我的报名</h1>
+      <p>查看报名状态、候补位次与信用分变动，待审核与候补状态可自行取消。</p>
+    </div>
+    <a class="btn btn-primary" href="/activities.html">去报名新活动</a>
+  </div>
+
+  <div class="credit-card" id="creditCard">
+    <div>
+      <div class="cn" id="creditNum">100</div>
+      <div class="cl">CREDIT SCORE</div>
+    </div>
+    <div>
+      <div class="ct">信用分由报名行为自动累计：<b>按时签到 +1</b>，已通过后取消 <b>-1</b>。</div>
+      <div class="bar"><span id="creditBar" style="width:83%"></span></div>
+      <div class="rule">信用分随签到与取消实时变化，签到后可在此查看最新分值。</div>
+    </div>
+  </div>
+
+  <div class="card-panel">
+    <div class="card-panel-head">
+      <div>
+        <div class="t">报名记录</div>
+        <div class="s">共 <span id="cnt">0</span> 条 · 待审核 <span id="cntPending">0</span> · 已通过 <span id="cntApproved">0</span> · 候补 <span id="cntWait">0</span></div>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>活动</th><th>地点</th><th>活动时间</th><th>报名时间</th><th>审核状态</th><th>备注</th><th>操作</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card-panel notice-panel" id="notice">
+    <div class="card-panel-head">
+      <div>
+        <div class="t">站内通知</div>
+        <div class="s">候补递补、审核结果与签到提醒，未读 <span id="cntUnread">0</span> 条</div>
+      </div>
+      <button class="btn-xs outline" id="btnReadAll">全部标为已读</button>
+    </div>
+    <div id="noticeList"></div>
+  </div>
+</main>
+
+<div class="modal fade" id="reviewModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">评价活动</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div id="rvTitle" style="font-weight:700;font-size:15px;margin-bottom:12px;color:#1f2a44"></div>
+        <div style="margin-bottom:6px;font-size:13px;color:#5b6577">总体评分</div>
+        <div id="rvStars" style="font-size:30px;letter-spacing:6px;cursor:pointer;color:#f5a623;user-select:none;margin-bottom:14px">
+          <span data-v="1">★</span><span data-v="2">★</span><span data-v="3">★</span><span data-v="4">★</span><span data-v="5">★</span>
+        </div>
+        <textarea id="rvContent" class="form-control" rows="4" maxlength="500"
+                  placeholder="说说活动组织、内容、场地等方面的感受（可选，最多 500 字）"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">取消</button>
+        <button type="button" class="btn btn-primary" id="btnSubmitReview">提交评价</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="foot"><span>第三组 · 校园活动管理系统</span><span>Spring Boot · MyBatis · MySQL</span></div>
+
+<script>
+const NOTICE_ICON = { WAITLIST: '⏳', REVIEW: '✓', CHECKIN: '◉', REMIND: '⏰', SYSTEM: '!' };
+
+function renderCredit() {
+  const score = (currentUser && currentUser.creditScore !== undefined && currentUser.creditScore !== null)
+    ? currentUser.creditScore : 100;
+  $('#creditNum').text(score);
+  $('#creditBar').css('width', Math.min(100, Math.max(0, score)) + '%');
+}
+
+async function load() {
+  const list = await request('/api/my/registrations');
+  const tb = $('#tbody'); tb.empty();
+  if (!list || !list.length) {
+    tb.html('<tr><td colspan="7"><div class="empty"><div class="ico">◌</div><h4>还没有报名记录</h4><p>去活动浏览页挑选感兴趣的活动报名吧</p></div></td></tr>');
+  } else {
+    $('#cnt').text(list.length);
+    $('#cntPending').text(list.filter(function (r) { return r.status === 'PENDING'; }).length);
+    $('#cntApproved').text(list.filter(function (r) { return r.status === 'APPROVED'; }).length);
+    $('#cntWait').text(list.filter(function (r) { return r.status === 'WAITLIST'; }).length);
+    list.forEach(function (r) {
+      const stateHtml = '<span class="' + statusPill(r.status) + '">' + statusText(r.status) + '</span>' +
+        (r.status === 'WAITLIST' && r.queueNo ? '<div class="sub">候补第 ' + r.queueNo + ' 位</div>' : '') +
+        (r.checkedIn === 1
+          ? '<div class="sub" style="color:#1b8a5a">✓ 已签到' + (r.checkinTime ? ' · ' + fmtTime(r.checkinTime) : '') + '</div>'
+          : (r.status === 'APPROVED' ? '<div class="sub">活动当天由管理员现场签到</div>' : ''));
+      const cancelabel = (r.status === 'PENDING' || r.status === 'WAITLIST' || r.status === 'APPROVED');
+      let actionHtml = '';
+      if (canReview(r)) {
+        actionHtml += r.reviewed === 1
+          ? '<span class="btn-xs" style="background:#eef2f7;color:#64748b;cursor:default">已评价</span> '
+          : '<button class="btn-xs ok" onclick="openReview(' + r.activityId + ',\'' + escJs(r.activityTitle) + '\')">评价</button> ';
+      }
+      if (cancelabel) {
+        actionHtml += '<button class="btn-xs ' + (r.status === 'APPROVED' ? 'danger' : 'outline') + '" onclick="cancel(' + r.id + ',\'' + r.status + '\')">' +
+          (r.status === 'WAITLIST' ? '退出候补' : '取消报名') + '</button>';
+      }
+      if (!actionHtml) {
+        actionHtml = '<span style="color:#94a3b8">—</span>';
+      }
+      tb.append('<tr>' +
+        '<td class="title-cell">' + r.activityTitle + '<span class="sub">' + (r.categoryName || '') + (r.organizer ? ' · ' + r.organizer : '') + '</span></td>' +
+        '<td>' + (r.location || '-') + '</td>' +
+        '<td>' + fmtTime(r.startTime) + '</td>' +
+        '<td class="id-cell">' + fmtTime(r.applyTime) + '</td>' +
+        '<td>' + stateHtml + '</td>' +
+        '<td>' + (r.remark || '-') + '</td>' +
+        '<td><div class="ops" style="display:flex;gap:6px;flex-wrap:wrap">' + actionHtml + '</div></td></tr>');
+    });
+  }
+}
+
+async function loadNotices() {
+  const list = await request('/api/notices');
+  const box = $('#noticeList');
+  if (!list) return;
+  const unread = list.filter(function (n) { return n.isRead === 0; }).length;
+  $('#cntUnread').text(unread);
+  if (!list.length) {
+    box.html('<div class="empty"><div class="ico">◌</div><h4>暂无通知</h4><p>候补递补与审核结果会在这里出现</p></div>');
+    return;
+  }
+  box.html(list.map(function (n) {
+    return '<div class="notice-item ' + (n.isRead === 0 ? 'unread' : '') + '">' +
+      '<div class="nic">' + (NOTICE_ICON[n.type] || '·') + '</div>' +
+      '<div class="ntxt"><div class="nt">' + n.title + (n.isRead === 0 ? '<span class="unread-dot"></span>' : '') + '</div>' +
+      '<div class="nc">' + (n.content || '') + '</div></div>' +
+      '<div class="tm">' + fmtTime(n.createTime) + '</div></div>';
+  }).join(''));
+}
+
+async function cancel(id, status) {
+  const tip = status === 'APPROVED'
+    ? '该报名已审核通过，取消后将释放名额给候补学生，并按规则扣 1 分信用分。确定取消吗？'
+    : '确定取消该报名吗？';
+  if (!confirm(tip)) return;
+  try {
+    await request('/api/registrations/' + id + '/cancel', { method: 'DELETE' });
+  } catch (e) { alert(e.message); return; }
+  const fresh = await request('/api/auth/current'); currentUser = fresh;
+  renderCredit(); load();
+}
+
+$('#btnReadAll').on('click', async function () {
+  await request('/api/notices/read', { method: 'PUT' });
+  loadNotices();
+});
+
+// ---------- 活动评价 ----------
+let rvActivityId = null, rvRating = 5;
+function escJs(s) {
+  return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
+}
+function canReview(r) {
+  if (r.status !== 'APPROVED') { return false; }
+  if (r.checkedIn === 1) { return true; }
+  return !!(r.endTime && new Date(r.endTime) <= new Date());
+}
+function renderStars(n) {
+  $('#rvStars span').each(function () {
+    $(this).css('color', Number($(this).attr('data-v')) <= n ? '#f5a623' : '#d7dce6');
+  });
+}
+function openReview(activityId, title) {
+  rvActivityId = activityId; rvRating = 5;
+  $('#rvTitle').text(title || '活动评价');
+  $('#rvContent').val('');
+  renderStars(5);
+  new bootstrap.Modal('#reviewModal').show();
+}
+$('#rvStars').on('click', 'span', function () {
+  rvRating = Number($(this).attr('data-v'));
+  renderStars(rvRating);
+});
+$('#btnSubmitReview').on('click', async function () {
+  if (!rvActivityId) { return; }
+  const $btn = $(this);
+  $btn.prop('disabled', true).text('提交中…');
+  try {
+    await request('/api/activities/' + rvActivityId + '/reviews', {
+      method: 'POST',
+      body: JSON.stringify({ rating: rvRating, content: $('#rvContent').val().trim() })
+    });
+    bootstrap.Modal.getInstance('#reviewModal').hide();
+    alert('评价提交成功，感谢你的反馈');
+    load();
+  } catch (e) {
+    alert(e.message || '评价失败');
+  } finally {
+    $btn.prop('disabled', false).text('提交评价');
+  }
+});
+
+$(async function () {
+  if (window.userReady) { await window.userReady; }
+  renderCredit();
+  load();
+  loadNotices();
+});
+</script>
+</body>
+</html>

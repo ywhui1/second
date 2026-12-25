@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · 校园活动管理系统</title>
+  <link href="/vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="/css/style.css?v=9" rel="stylesheet">
+</head>
+<body>
+<script src="/vendor/jquery.min.js"></script>
+<script src="/vendor/bootstrap.bundle.min.js"></script>
+<script src="/js/app.js?v=9"></script>
+
+<nav class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/activities.html">
+      <span class="brand-mark">CA</span>
+      <span class="brand-text"><b>校园活动管理系统</b><small>CAMPUS ACTIVITY</small></span>
+    </a>
+    <div class="navlinks">
+      <a href="/activities.html">活动浏览</a>
+      <a href="/my.html" class="d-none auth-only">我的报名</a>
+      <a href="/admin-activities.html" id="navAdminAct" class="d-none">活动管理</a>
+      <a href="/admin-registrations.html" id="navAdminReg" class="d-none">报名审核</a>
+      <a href="/stats.html" class="d-none auth-only">统计看板</a>
+    </div>
+    <div class="navright" id="navRight"></div>
+  </div>
+</nav>
+
+<div class="auth-wrap">
+  <div class="auth-card">
+    <aside class="auth-side">
+      <div class="inner">
+        <span class="hero-tag" style="font-size:11px">CAMPUS ACTIVITY SYSTEM</span>
+        <h2>让每一场校园活动<br>被看见、被参与</h2>
+        <p>活动发布、在线报名、审核流转与统计看板，一套系统完成校园活动的全流程管理。</p>
+        <ul class="auth-points">
+          <li><b>◈</b>活动浏览与分类筛选，名额余量实时可见</li>
+          <li><b>◎</b>学生在线报名，管理员一键审核</li>
+          <li><b>◷</b>报名进度与月度趋势可视化统计</li>
+        </ul>
+      </div>
+    </aside>
+    <section class="auth-form">
+      <h1>欢迎回来</h1>
+      <p class="lead">请使用校园统一账号登录，管理员与学生在同一入口进入。</p>
+      <div class="field"><label>用户名</label><input id="username" autocomplete="username" placeholder="请输入用户名"></div>
+      <div class="field"><label>密码</label><input id="password" type="password" autocomplete="current-password" placeholder="请输入登录密码"></div>
+      <div id="msg" class="auth-msg"></div>
+      <button id="btnLogin" class="auth-btn">登 录</button>
+      <div class="demo">
+        <div class="t">演示账号（点击自动填入）</div>
+        <div class="demo-row">
+          <button class="demo-chip" data-u="admin" data-p="admin123"><b>管理员</b>admin / admin123</button>
+          <button class="demo-chip" data-u="student" data-p="123456"><b>学生</b>student / 123456</button>
+        </div>
+      </div>
+      <div class="auth-alt">还没有账号？<a href="/register.html">注册学生账号</a></div>
+    </section>
+  </div>
+</div>
+
+<script>
+$(function () {
+  $('.demo-chip').on('click', function () {
+    $('#username').val($(this).data('u'));
+    $('#password').val($(this).data('p'));
+    $('#msg').text('');
+  });
+});
+</script>
+</body>
+</html>

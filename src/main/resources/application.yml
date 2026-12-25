@@ -1,0 +1,26 @@
+server:
+  port: 8080
+  servlet:
+    session:
+      timeout: 8h
+
+spring:
+  application:
+    name: campus-activity-system
+  datasource:
+    # 按本机 MySQL 实际情况修改用户名、密码与库名
+    url: jdbc:mysql://localhost:3306/campus_activity?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.group3.activity.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+logging:
+  level:
+    com.group3.activity: debug

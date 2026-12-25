@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>统计看板 · 校园活动管理系统</title>
+  <link href="/vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="/css/style.css?v=9" rel="stylesheet">
+</head>
+<body>
+<script src="/vendor/jquery.min.js"></script>
+<script src="/vendor/bootstrap.bundle.min.js"></script>
+<script src="/vendor/echarts.min.js"></script>
+<script src="/js/app.js?v=9"></script>
+
+<nav class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/activities.html">
+      <span class="brand-mark">CA</span>
+      <span class="brand-text"><b>校园活动管理系统</b><small>CAMPUS ACTIVITY</small></span>
+    </a>
+    <div class="navlinks">
+      <a href="/activities.html">活动浏览</a>
+      <a href="/my.html" class="d-none auth-only">我的报名</a>
+      <a href="/admin-activities.html" id="navAdminAct" class="d-none">活动管理</a>
+      <a href="/admin-registrations.html" id="navAdminReg" class="d-none">报名审核</a>
+      <a href="/stats.html" class="d-none auth-only">统计看板</a>
+    </div>
+    <div class="navright" id="navRight"></div>
+  </div>
+</nav>
+
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>运营看板</h1>
+      <p>从曝光到到场的四段漏斗、分类热度与活动排行，并自动给出运营结论，而不只是列数字。</p>
+    </div>
+  </div>
+
+  <div class="stat-grid" id="cards"></div>
+
+  <div class="chart-card funnel-card" style="margin-top:20px">
+    <h3>运营漏斗 · 曝光 → 报名 → 通过 → 到场</h3>
+    <div class="sub">曝光取活动详情页浏览量；报名、通过、到场取自报名记录与签到标记</div>
+    <div id="funnel" class="box"></div>
+    <div class="insight" id="insight">正在计算…</div>
+  </div>
+
+  <div class="chart-grid" style="margin-top:20px">
+    <div class="chart-card">
+      <h3>活动分类分布</h3>
+      <div class="sub">各分类下的活动数量占比</div>
+      <div id="pie" class="chart-box"></div>
+    </div>
+    <div class="chart-card">
+      <h3>月度报名趋势</h3>
+      <div class="sub">按报名时间统计的月度报名量</div>
+      <div id="line" class="chart-box"></div>
+    </div>
+  </div>
+
+  <div class="chart-grid" style="margin-top:20px">
+    <div class="chart-card">
+      <h3>近 30 天分类热度</h3>
+      <div class="sub">推荐算法中「分类热度」因子的数据来源</div>
+      <div id="heat" class="chart-box"></div>
+    </div>
+    <div class="chart-card">
+      <h3>活动报名热度排行</h3>
+      <div class="sub">按已通过报名人数排序前 10 场活动</div>
+      <div id="rank" class="chart-box"></div>
+    </div>
+  </div>
+</main>
+
+<div class="foot"><span>第三组 · 校园活动管理系统</span><span>Spring Boot · MyBatis · MySQL</span></div>
+
+<script>
+const PALETTE = ['#6366f1', '#06b6d4', '#10b981', '#f59e0b', '#f43f5e', '#8b5cf6'];
+const CHARTS = [];
+
+async function load() {
+  const ov = await request('/api/stats/overview');
+  $('#cards').html(
+    '<div class="stat c1"><div class="top"><span class="lab">活动总数</span><span class="icon">◈</span></div>' +
+      '<div class="num">' + (ov.totalActivities || 0) + '<small>场</small></div><div class="foot">含招募中与已结束活动</div></div>' +
+    '<div class="stat c2"><div class="top"><span class="lab">报名总数</span><span class="icon">◎</span></div>' +
+      '<div class="num">' + (ov.totalRegistrations || 0) + '<small>人次</small></div><div class="foot">全部状态报名记录</div></div>' +
+    '<div class="stat c3"><div class="top"><span class="lab">已通过报名</span><span class="icon">✓</span></div>' +
+      '<div class="num">' + (ov.approvedCount || 0) + '<small>人</small></div><div class="foot">候补排队 ' + (ov.waitlistCount || 0) + ' 人</div></div>' +
+    '<div class="stat c4"><div class="top"><span class="lab">已签到到场</span><span class="icon">◉</span></div>' +
+      '<div class="num">' + (ov.attendedCount || 0) + '<small>人</small></div><div class="foot">待审核 ' + (ov.pendingCount || 0) + ' 条</div></div>');
+
+  const f = await request('/api/stats/funnel');
+  const funnel = echarts.init($('#funnel')[0]);
+  funnel.setOption({
+    color: PALETTE,
+    tooltip: { trigger: 'item', formatter: '{b}：{c}' },
+    series: [{
+      type: 'funnel', left: '8%', width: '84%', top: 12, bottom: 12, min: 0, max: (f.exposure || 1),
+      sort: 'descending', gap: 4, minSize: '22%',
+      itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 8 },
+      label: { position: 'inside', color: '#fff', fontSize: 13, fontWeight: 600, formatter: '{b} {c}' },
+      emphasis: { label: { fontSize: 15 } },
+      data: [
+        { name: '曝光', value: f.exposure || 0 },
+        { name: '报名', value: f.signups || 0 },
+        { name: '通过', value: f.approved || 0 },
+        { name: '到场', value: f.attended || 0 }
+      ]
+    }]
+  });
+  CHARTS.push(funnel);
+  $('#insight').html('<b>结论：</b>' + (f.conclusion || ''));
+
+  const cat = await request('/api/stats/category');
+  const pie = echarts.init($('#pie')[0]);
+  pie.setOption({
+    color: PALETTE,
+    tooltip: { trigger: 'item', formatter: '{b}<br/>活动数：{c}（{d}%）' },
+    legend: { bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: '#64748b', fontSize: 12 } },
+    series: [{
+      type: 'pie', radius: ['46%', '70%'], center: ['50%', '46%'],
+      itemStyle: { borderColor: '#fff', borderWidth: 3, borderRadius: 6 },
+      label: { color: '#334155', fontSize: 12, formatter: '{b}\n{c} 场' },
+      data: cat
+    }]
+  });
+  CHARTS.push(pie);
+
+  const mon = await request('/api/stats/monthly');
+  const line = echarts.init($('#line')[0]);
+  line.setOption({
+    color: ['#6366f1'],
+    tooltip: { trigger: 'axis' },
+    grid: { left: 46, right: 24, top: 36, bottom: 34 },
+    xAxis: {
+      type: 'category', boundaryGap: false, data: mon.map(function (m) { return m.month; }),
+      axisLine: { lineStyle: { color: '#e2e8f0' } }, axisTick: { show: false },
+      axisLabel: { color: '#64748b', fontSize: 12 }
+    },
+    yAxis: {
+      type: 'value', splitLine: { lineStyle: { color: '#eef2f9' } },
+      axisLabel: { color: '#94a3b8', fontSize: 12 }
+    },
+    series: [{
+      type: 'line', smooth: true, symbol: 'circle', symbolSize: 8,
+      lineStyle: { width: 3, color: '#6366f1' },
+      itemStyle: { color: '#6366f1' },
+      areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+        { offset: 0, color: 'rgba(99,102,241,.28)' }, { offset: 1, color: 'rgba(99,102,241,0)' }]) },
+      data: mon.map(function (m) { return m.value; })
+    }]
+  });
+  CHARTS.push(line);
+
+  const heat = await request('/api/stats/heat');
+  const heatChart = echarts.init($('#heat')[0]);
+  heatChart.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    grid: { left: 70, right: 30, top: 20, bottom: 26 },
+    xAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f9' } }, axisLabel: { color: '#94a3b8', fontSize: 12 } },
+    yAxis: {
+      type: 'category', data: heat.map(function (h) { return h.name; }),
+      axisLine: { lineStyle: { color: '#e2e8f0' } }, axisTick: { show: false },
+      axisLabel: { color: '#64748b', fontSize: 12 }
+    },
+    series: [{
+      type: 'bar', barWidth: 16,
+      itemStyle: { borderRadius: [0, 6, 6, 0], color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+        { offset: 0, color: '#22d3ee' }, { offset: 1, color: '#6366f1' }]) },
+      label: { show: true, position: 'right', color: '#4f46e5', fontSize: 11.5 },
+      data: heat.map(function (h) { return h.value; })
+    }]
+  });
+  CHARTS.push(heatChart);
+
+  const rank = await request('/api/stats/rank');
+  const bar = echarts.init($('#rank')[0]);
+  bar.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    grid: { left: 46, right: 24, top: 20, bottom: 78 },
+    xAxis: {
+      type: 'category', data: rank.map(function (r) { return r.title; }),
+      axisLine: { lineStyle: { color: '#e2e8f0' } }, axisTick: { show: false },
+      axisLabel: { interval: 0, rotate: 26, color: '#64748b', fontSize: 11 }
+    },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f9' } }, axisLabel: { color: '#94a3b8', fontSize: 12 } },
+    series: [{
+      type: 'bar', barWidth: 18,
+      itemStyle: {
+        borderRadius: [6, 6, 0, 0],
+        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          { offset: 0, color: '#818cf8' }, { offset: 1, color: '#4f46e5' }])
+      },
+      label: { show: true, position: 'top', color: '#4f46e5', fontSize: 11 },
+      data: rank.map(function (r) { return r.registeredCount; })
+    }]
+  });
+  CHARTS.push(bar);
+
+  window.addEventListener('resize', function () { CHARTS.forEach(function (c) { c.resize(); }); });
+}
+
+$(async function () {
+  if (window.userReady) { await window.userReady; }
+  load();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.group3.activity.mapper.ReviewMapper">
+
+    <resultMap id="reviewMap" type="com.group3.activity.entity.Review">
+        <id column="id" property="id"/>
+        <result column="activity_id" property="activityId"/>
+        <result column="user_id" property="userId"/>
+        <result column="registration_id" property="registrationId"/>
+        <result column="rating" property="rating"/>
+        <result column="content" property="content"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="real_name" property="realName"/>
+        <result column="user_name" property="userName"/>
+        <result column="avatar" property="avatar"/>
+    </resultMap>
+
+    <sql id="baseCols">
+        rv.id, rv.activity_id, rv.user_id, rv.registration_id, rv.rating, rv.content,
+        rv.create_time, rv.update_time,
+        u.real_name, u.username as user_name, u.avatar
+    </sql>
+
+    <insert id="upsert" parameterType="com.group3.activity.entity.Review">
+        insert into activity_review(activity_id, user_id, registration_id, rating, content, create_time, update_time)
+        values(#{activityId}, #{userId}, #{registrationId}, #{rating}, #{content}, NOW(), NOW())
+        on duplicate key update
+            rating = values(rating),
+            content = values(content),
+            registration_id = values(registration_id),
+            update_time = NOW()
+    </insert>
+
+    <select id="selectByActivity" resultMap="reviewMap">
+        select <include refid="baseCols"/>
+        from activity_review rv
+        left join sys_user u on u.id = rv.user_id
+        where rv.activity_id = #{activityId}
+        order by rv.update_time desc
+    </select>
+
+    <select id="selectStats" resultType="java.util.Map">
+        select count(*) as reviewCount,
+               round(avg(rating), 1) as avgRating
+        from activity_review
+        where activity_id = #{activityId}
+    </select>
+
+    <select id="selectByActivityAndUser" resultMap="reviewMap">
+        select <include refid="baseCols"/>
+        from activity_review rv
+        left join sys_user u on u.id = rv.user_id
+        where rv.activity_id = #{activityId} and rv.user_id = #{userId}
+    </select>
+
+    <select id="selectById" resultMap="reviewMap">
+        select <include refid="baseCols"/>
+        from activity_review rv
+        left join sys_user u on u.id = rv.user_id
+        where rv.id = #{id}
+    </select>
+
+    <delete id="deleteById">
+        delete from activity_review where id = #{id}
+    </delete>
+</mapper>

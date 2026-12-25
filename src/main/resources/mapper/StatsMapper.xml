@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.group3.activity.mapper.StatsMapper">
+
+    <select id="overview" resultType="java.util.Map">
+        select
+            (select count(*) from activity) as totalActivities,
+            (select count(*) from activity_registration) as totalRegistrations,
+            (select count(*) from activity_registration where status = 'APPROVED') as approvedCount,
+            (select count(*) from activity_registration where status = 'PENDING') as pendingCount,
+            (select count(*) from activity_registration where status = 'WAITLIST') as waitlistCount,
+            (select count(*) from activity_registration where checked_in = 1) as attendedCount
+    </select>
+
+    <select id="categoryDistribution" resultType="java.util.Map">
+        select c.category_name as name, count(a.id) as value
+        from activity_category c
+        left join activity a on a.category_id = c.id
+        group by c.id, c.category_name
+        order by value desc
+    </select>
+
+    <select id="monthlyRegistrations" resultType="java.util.Map">
+        select date_format(apply_time, '%Y-%m') as month, count(*) as value
+        from activity_registration
+        group by date_format(apply_time, '%Y-%m')
+        order by month
+    </select>
+
+    <select id="funnel" resultType="java.util.Map">
+        select
+            (select coalesce(sum(view_count), 0) from activity) as exposure,
+            (select count(*) from activity_registration where status &lt;&gt; 'CANCELED') as signups,
+            (select count(*) from activity_registration where status = 'APPROVED') as approved,
+            (select count(*) from activity_registration where checked_in = 1) as attended,
+            (select count(*) from activity_registration where status = 'WAITLIST') as waitlist,
+            (select count(*) from activity_registration where status = 'REJECTED') as rejected,
+            (select count(*) from activity_registration where status = 'CANCELED') as canceled
+    </select>
+
+    <select id="categoryHeat" resultType="java.util.Map">
+        select c.category_name as name, count(*) as value
+        from activity_registration r
+        join activity a on a.id = r.activity_id
+        join activity_category c on c.id = a.category_id
+        where r.status in ('PENDING', 'APPROVED', 'WAITLIST')
+          and r.apply_time &gt;= date_sub(now(), interval 30 day)
+        group by c.id, c.category_name
+        order by value desc
+    </select>
+
+    <select id="activitySummary" resultType="java.util.Map">
+        select
+            (select count(*) from activity_registration r where r.activity_id = a.id and r.status &lt;&gt; 'CANCELED') as signups,
+            (select count(*) from activity_registration r where r.activity_id = a.id and r.status = 'APPROVED') as approved,
+            (select count(*) from activity_registration r where r.activity_id = a.id and r.status = 'WAITLIST') as waitlist,
+            (select count(*) from activity_registration r where r.activity_id = a.id and r.checked_in = 1) as attended,
+            a.capacity as capacity
+        from activity a where a.id = #{activityId}
+    </select>
+</mapper>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.group3.activity.mapper.NoticeMapper">
+
+    <resultMap id="noticeMap" type="com.group3.activity.entity.Notice">
+        <id column="id" property="id"/>
+        <result column="user_id" property="userId"/>
+        <result column="type" property="type"/>
+        <result column="title" property="title"/>
+        <result column="content" property="content"/>
+        <result column="is_read" property="isRead"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.group3.activity.entity.Notice" useGeneratedKeys="true" keyProperty="id">
+        insert into sys_notice(user_id, type, title, content, is_read)
+        values(#{userId}, #{type}, #{title}, #{content}, #{isRead})
+    </insert>
+
+    <select id="selectByUser" resultMap="noticeMap">
+        select id, user_id, type, title, content, is_read, create_time
+        from sys_notice
+        where user_id = #{userId}
+        order by is_read asc, create_time desc
+    </select>
+
+    <select id="countUnread" resultType="int">
+        select count(*) from sys_notice where user_id = #{userId} and is_read = 0
+    </select>
+
+    <update id="markAllRead">
+        update sys_notice set is_read = 1 where user_id = #{userId} and is_read = 0
+    </update>
+</mapper>

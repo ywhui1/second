@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>注册 · 校园活动管理系统</title>
+  <link href="/vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="/css/style.css?v=9" rel="stylesheet">
+</head>
+<body>
+<script src="/vendor/jquery.min.js"></script>
+<script src="/vendor/bootstrap.bundle.min.js"></script>
+<script src="/js/app.js?v=9"></script>
+
+<nav class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/activities.html">
+      <span class="brand-mark">CA</span>
+      <span class="brand-text"><b>校园活动管理系统</b><small>CAMPUS ACTIVITY</small></span>
+    </a>
+    <div class="navlinks">
+      <a href="/activities.html">活动浏览</a>
+      <a href="/my.html" class="d-none auth-only">我的报名</a>
+      <a href="/admin-activities.html" id="navAdminAct" class="d-none">活动管理</a>
+      <a href="/admin-registrations.html" id="navAdminReg" class="d-none">报名审核</a>
+      <a href="/stats.html" class="d-none auth-only">统计看板</a>
+    </div>
+    <div class="navright" id="navRight"></div>
+  </div>
+</nav>
+
+<div class="auth-wrap">
+  <div class="auth-card">
+    <aside class="auth-side">
+      <div class="inner">
+        <span class="hero-tag" style="font-size:11px">STUDENT REGISTRATION</span>
+        <h2>加入校园活动<br>从一次报名开始</h2>
+        <p>注册后即可浏览全部活动、提交报名并跟踪审核结果，报名记录与志愿时长统一留痕。</p>
+        <ul class="auth-points">
+          <li><b>1</b>填写基本信息，注册即生效</li>
+          <li><b>2</b>浏览活动并提交报名</li>
+          <li><b>3</b>等待管理员审核，结果可查</li>
+        </ul>
+      </div>
+    </aside>
+    <section class="auth-form">
+      <h1>创建学生账号</h1>
+      <p class="lead">用户名与密码为必填项，其余信息可在个人中心补充。</p>
+      <div class="field"><label>用户名 *</label><input id="username" autocomplete="username" placeholder="例如：2024112101020"></div>
+      <div class="field"><label>密码 *（不少于 6 位）</label><input id="password" type="password" autocomplete="new-password" placeholder="请设置登录密码"></div>
+      <div class="field"><label>姓名</label><input id="realName" placeholder="请输入真实姓名"></div>
+      <div class="field"><label>学号</label><input id="studentNo" placeholder="例如：2024112101011"></div>
+      <div class="field"><label>手机号</label><input id="phone" placeholder="用于活动通知（选填）"></div>
+      <div id="msg" class="auth-msg"></div>
+      <button id="btnReg" class="auth-btn">注 册</button>
+      <div class="auth-alt">已有账号？<a href="/login.html">直接登录</a></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

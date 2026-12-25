@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>活动管理 · 校园活动管理系统</title>
+  <link href="/vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="/css/style.css?v=9" rel="stylesheet">
+</head>
+<body>
+<script src="/vendor/jquery.min.js"></script>
+<script src="/vendor/bootstrap.bundle.min.js"></script>
+<script src="/vendor/echarts.min.js"></script>
+<script src="/js/app.js?v=9"></script>
+
+<nav class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/activities.html">
+      <span class="brand-mark">CA</span>
+      <span class="brand-text"><b>校园活动管理系统</b><small>CAMPUS ACTIVITY</small></span>
+    </a>
+    <div class="navlinks">
+      <a href="/activities.html">活动浏览</a>
+      <a href="/my.html" class="d-none auth-only">我的报名</a>
+      <a href="/admin-activities.html" id="navAdminAct" class="d-none">活动管理</a>
+      <a href="/admin-registrations.html" id="navAdminReg" class="d-none">报名审核</a>
+      <a href="/stats.html" class="d-none auth-only">统计看板</a>
+    </div>
+    <div class="navright" id="navRight"></div>
+  </div>
+</nav>
+
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>活动管理</h1>
+      <p>发布、编辑与下架校园活动，实时掌握每个活动的报名进度与名额使用情况。</p>
+    </div>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#actModal" onclick="resetForm()">＋ 发布活动</button>
+  </div>
+
+  <div class="card-panel">
+    <div class="card-panel-head">
+      <div>
+        <div class="t">全部活动</div>
+        <div class="s">共 <span id="cnt">0</span> 场 · 招募中 <span id="cntOpen">0</span> 场</div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div class="search" style="flex:0 0 240px">
+          <span class="ico">⌕</span>
+          <input id="kw" placeholder="按标题 / 举办方筛选" style="height:40px">
+        </div>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>编号</th><th>活动</th><th>举办方</th><th>地点</th><th>报名进度</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<div class="modal fade" id="actModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header"><h5 id="mTitle">发布活动</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <input type="hidden" id="fId">
+        <div class="row g-3">
+          <div class="col-md-8"><label class="form-label">活动标题</label><input id="fTitle" class="form-control" placeholder="例如：校园十佳歌手大赛"></div>
+          <div class="col-md-4"><label class="form-label">活动分类</label><select id="fCategory" class="form-select"></select></div>
+          <div class="col-md-6"><label class="form-label">举办方</label><input id="fOrganizer" class="form-control" placeholder="例如：校学生会文艺部"></div>
+          <div class="col-md-6"><label class="form-label">活动地点</label><input id="fLocation" class="form-control" placeholder="例如：大学生活动中心报告厅"></div>
+          <div class="col-md-4"><label class="form-label">报名名额</label><input id="fCapacity" type="number" class="form-control" placeholder="例如：50"></div>
+          <div class="col-md-4"><label class="form-label">开始时间</label><input id="fStart" type="datetime-local" class="form-control"></div>
+          <div class="col-md-4"><label class="form-label">结束时间</label><input id="fEnd" type="datetime-local" class="form-control"></div>
+          <div class="col-md-4"><label class="form-label">报名截止</label><input id="fDeadline" type="datetime-local" class="form-control"></div>
+          <div class="col-12"><label class="form-label">活动详情</label><textarea id="fDesc" class="form-control" rows="6" placeholder="活动流程、参与对象、注意事项等"></textarea></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-bs-dismiss="modal">关闭</button>
+        <button class="btn btn-primary" onclick="save()">保存活动</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="reviewAdminModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">活动评价 · <span id="rvActTitle"></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body" style="max-height:60vh;overflow-y:auto"><div id="rvList"></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="foot"><span>第三组 · 校园活动管理系统</span><span>Spring Boot · MyBatis · MySQL</span></div>
+
+<script>
+let cats = [];
+let allActs = [];
+
+async function loadCats() {
+  cats = await request('/api/categories');
+  const sel = $('#fCategory'); sel.empty();
+  cats.forEach(function (c) { sel.append('<option value="' + c.id + '">' + c.categoryName + '</option>'); });
+}
+
+function progressHtml(a) {
+  const cap = a.capacity || 0, reg = a.registeredCount || 0;
+  const pct = cap > 0 ? Math.min(100, Math.round(reg / cap * 100)) : 0;
+  const wait = a.waitlistCount || 0;
+  return '<div class="mini-bar"><div class="mini-top"><span>' + reg + ' / ' + cap + '</span><span>' + pct + '%</span></div>' +
+    '<div class="track"><span style="width:' + pct + '%"></span></div>' +
+    (wait > 0 ? '<div class="cap-wait">候补 ' + wait + ' 人排队</div>' : '') + '</div>';
+}
+
+function render() {
+  const kw = $('#kw').val().trim();
+  const list = allActs.filter(function (a) {
+    return !kw || (a.title || '').indexOf(kw) >= 0 || (a.organizer || '').indexOf(kw) >= 0;
+  });
+  const tb = $('#tbody'); tb.empty();
+  $('#cnt').text(allActs.length);
+  $('#cntOpen').text(allActs.filter(function (a) { return a.status === 'PUBLISHED'; }).length);
+  if (!list.length) {
+    tb.html('<tr><td colspan="7"><div class="empty"><div class="ico">◌</div><h4>暂无匹配的活动</h4><p>调整筛选条件或发布新活动</p></div></td></tr>');
+    return;
+  }
+  list.forEach(function (a) {
+    const data = JSON.stringify(a).replace(/'/g, '&#39;');
+    tb.append('<tr>' +
+      '<td class="id-cell">#' + a.id + '</td>' +
+      '<td class="title-cell">' + a.title + '<span class="sub">' + (a.categoryName || '未分类') + '</span></td>' +
+      '<td>' + (a.organizer || '-') + '</td>' +
+      '<td>' + (a.location || '-') + '</td>' +
+      '<td>' + progressHtml(a) + '</td>' +
+      '<td><span class="' + statusPill(a.status) + '">' + statusText(a.status) + '</span></td>' +
+      '<td><div class="ops"><button class="btn-xs outline" onclick=\'edit(' + data + ')\'>编辑</button>' +
+      '<button class="btn-xs outline" onclick="openReviews(' + a.id + ',\'' + escJs(a.title) + '\')">评价</button>' +
+      '<button class="btn-xs danger" onclick="del(' + a.id + ')">删除</button></div></td></tr>');
+  });
+}
+
+async function load() {
+  const data = await request('/api/activities?size=50');
+  allActs = (data && data.list) || [];
+  render();
+}
+
+function resetForm() {
+  $('#mTitle').text('发布活动');
+  $('#fId').val(''); $('#fTitle').val(''); $('#fOrganizer').val(''); $('#fLocation').val('');
+  $('#fCapacity').val(''); $('#fStart').val(''); $('#fEnd').val(''); $('#fDeadline').val(''); $('#fDesc').val('');
+}
+
+function edit(a) {
+  $('#mTitle').text('编辑活动');
+  $('#fId').val(a.id); $('#fTitle').val(a.title); $('#fCategory').val(a.categoryId);
+  $('#fOrganizer').val(a.organizer); $('#fLocation').val(a.location); $('#fCapacity').val(a.capacity);
+  $('#fStart').val(a.startTime); $('#fEnd').val(a.endTime); $('#fDeadline').val(a.signupDeadline); $('#fDesc').val(a.description);
+  new bootstrap.Modal('#actModal').show();
+}
+
+async function save() {
+  const body = {
+    id: $('#fId').val() || null, title: $('#fTitle').val(), categoryId: +$('#fCategory').val(),
+    organizer: $('#fOrganizer').val(), location: $('#fLocation').val(), capacity: +$('#fCapacity').val(),
+    startTime: $('#fStart').val(), endTime: $('#fEnd').val(), signupDeadline: $('#fDeadline').val(),
+    description: $('#fDesc').val()
+  };
+  try {
+    if (body.id) await request('/api/activities/' + body.id, { method: 'PUT', body: JSON.stringify(body) });
+    else await request('/api/activities', { method: 'POST', body: JSON.stringify(body) });
+    bootstrap.Modal.getInstance('#actModal').hide();
+    load();
+  } catch (e) { alert(e.message || '保存失败'); }
+}
+
+async function del(id) {
+  if (!confirm('确定删除该活动？删除后相关报名记录一并失效。')) return;
+  try { await request('/api/activities/' + id, { method: 'DELETE' }); load(); }
+  catch (e) { alert(e.message || '删除失败'); }
+}
+
+// ---------- 活动评价管理 ----------
+function escJs(s) {
+  return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' ');
+}
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+let rvActivityId = null;
+async function openReviews(id, title) {
+  rvActivityId = id;
+  $('#rvActTitle').text(title || ('活动' + id));
+  $('#rvList').html('<div class="empty">加载中…</div>');
+  new bootstrap.Modal('#reviewAdminModal').show();
+  try {
+    const data = await request('/api/activities/' + id + '/reviews');
+    const list = (data && data.list) || [];
+    if (!list.length) {
+      $('#rvList').html('<div class="empty">暂无评价</div>');
+      return;
+    }
+    $('#rvList').html(list.map(r =>
+      '<div style="border:1px solid #eef1f6;border-radius:10px;padding:10px 12px;margin-bottom:10px">' +
+        '<div style="display:flex;justify-content:space-between;gap:10px;align-items:center">' +
+          '<b style="font-size:13.5px">' + esc(r.realName || r.username || '匿名') + '</b>' +
+          '<span style="color:#f5a623;letter-spacing:2px">' + '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating) + '</span>' +
+        '</div>' +
+        (r.content ? '<div style="font-size:13px;color:#475569;margin:6px 0;line-height:1.7;white-space:pre-wrap">' + esc(r.content) + '</div>' : '') +
+        '<div style="display:flex;justify-content:space-between;align-items:center">' +
+          '<span class="sub">' + fmtTime(r.createTime) + '</span>' +
+          '<button class="btn-xs danger" onclick="deleteReview(' + r.id + ')">删除</button>' +
+        '</div>' +
+      '</div>').join(''));
+  } catch (e) {
+    $('#rvList').html('<div class="empty">' + esc(e.message || '加载失败') + '</div>');
+  }
+}
+async function deleteReview(id) {
+  if (!confirm('确定删除这条评价吗？')) { return; }
+  try {
+    await request('/api/admin/reviews/' + id, { method: 'DELETE' });
+    openReviews(rvActivityId, $('#rvActTitle').text());
+  } catch (e) { alert(e.message || '删除失败'); }
+}
+
+$(function () {
+  loadCats().then(load);
+  $('#kw').on('input', render);
+});
+</script>
+</body>
+</html>

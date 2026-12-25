@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>活动浏览 · 校园活动管理系统</title>
+  <link href="/vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="/css/style.css?v=9" rel="stylesheet">
+</head>
+<body>
+<script src="/vendor/jquery.min.js"></script>
+<script src="/vendor/bootstrap.bundle.min.js"></script>
+<script src="/vendor/echarts.min.js"></script>
+<script src="/js/app.js?v=9"></script>
+
+<nav class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/activities.html">
+      <span class="brand-mark">CA</span>
+      <span class="brand-text"><b>校园活动管理系统</b><small>CAMPUS ACTIVITY</small></span>
+    </a>
+    <div class="navlinks">
+      <a href="/activities.html">活动浏览</a>
+      <a href="/my.html" class="d-none auth-only">我的报名</a>
+      <a href="/admin-activities.html" id="navAdminAct" class="d-none">活动管理</a>
+      <a href="/admin-registrations.html" id="navAdminReg" class="d-none">报名审核</a>
+      <a href="/stats.html" class="d-none auth-only">统计看板</a>
+    </div>
+    <div class="navright" id="navRight"></div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="hero-tag">2026 校园活动季</span>
+    <h1>发现正在发生的校园精彩</h1>
+    <p>文艺体育、学术科技、公益志愿、实践拓展，一站式浏览活动详情、名额余量与报名截止时间，在线提交报名后等待审核通过。</p>
+    <div class="hero-chips">
+      <div class="chip"><b id="chipActs">—</b><span>场活动</span></div>
+      <div class="chip"><b id="chipCats">—</b><span>个活动分类</span></div>
+      <div class="chip"><b id="chipSeats">—</b><span>个剩余名额</span></div>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <section class="reco" id="recoWrap" style="display:none">
+    <div class="reco-head">
+      <h2>为你推荐</h2>
+    </div>
+    <div class="reco-list" id="recoList"></div>
+  </section>
+
+  <section class="toolbar">
+    <div class="search">
+      <span class="ico">⌕</span>
+      <input id="keyword" placeholder="搜索活动标题或地点">
+    </div>
+    <select id="categoryId" class="sel"><option value="">全部分类</option></select>
+    <button id="btnSearch" class="btn btn-primary">查询活动</button>
+    <div class="count">共 <b id="cnt">0</b> 场</div>
+  </section>
+
+  <div id="list" class="act-grid"></div>
+</main>
+
+<div class="modal fade" id="detailModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header"><h5 id="mTitle">活动详情</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body" id="mBody"></div>
+      <div class="modal-footer"><button class="btn btn-ghost" data-bs-dismiss="modal">关闭</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="foot"><span>第三组 · 校园活动管理系统</span><span>Spring Boot · MyBatis · MySQL</span></div>
+
+<script>
+function catClass(id) { return 'cat-' + ((id >= 1 && id <= 4) ? id : 2); }
+
+function renderStat(list) {
+  const seats = list.reduce((s, a) => s + Math.max(0, (a.capacity || 0) - (a.registeredCount || 0)), 0);
+  $('#chipActs').text(list.length);
+  $('#chipSeats').text(seats);
+  $('#cnt').text(list.length);
+}
+
+async function loadCategories() {
+  const cats = await request('/api/categories');
+  cats.forEach(c => $('#categoryId').append(`<option value="${c.id}">${c.categoryName}</option>`));
+  $('#chipCats').text(cats.length);
+}
+
+function cardHtml(a) {
+  const cap = a.capacity || 0;
+  const reg = a.registeredCount || 0;
+  const pct = cap > 0 ? Math.min(100, Math.round(reg / cap * 100)) : 0;
+  const deadline = a.signupDeadline ? fmtTime(a.signupDeadline) : '不限';
+  return `<article class="act-card">
+    <div class="act-cover ${catClass(a.categoryId)}">
+      <span class="badge-cat">${a.categoryName || '未分类'}</span>
+      <span class="cover-state">${statusText(a.status)}</span>
+    </div>
+    <div class="act-body">
+      <h3 class="act-title">${a.title}</h3>
+      <ul class="act-meta">
+        <li><i>◈</i>${a.organizer || '未填写举办方'}</li>
+        <li><i>◎</i>${a.location || '地点待定'}</li>
+        <li><i>◷</i>${fmtTime(a.startTime)} 至 ${fmtTime(a.endTime)}</li>
+        <li><i>⚑</i>报名截止 ${deadline}</li>
+      </ul>
+      <div class="cap">
+        <div class="cap-top"><span>已报名 <b>${reg}</b> / ${cap} 人</span><span>${pct}%</span></div>
+        <div class="cap-bar"><span style="width:${pct}%"></span></div>
+        ${(a.waitlistCount || 0) > 0 ? `<div class="cap-wait">候补 ${a.waitlistCount} 人排队中</div>` : ''}
+      </div>
+      <div class="act-actions">
+        <button class="btn btn-ghost" onclick="detail(${a.id})">查看详情</button>
+        <button class="btn btn-primary" onclick="register(${a.id})">立即报名</button>
+      </div>
+    </div>
+  </article>`;
+}
+
+async function loadList() {
+  const keyword = $('#keyword').val();
+  const categoryId = $('#categoryId').val();
+  const params = ['size=50'];
+  if (keyword) params.push('keyword=' + encodeURIComponent(keyword));
+  if (categoryId) params.push('categoryId=' + categoryId);
+  const box = $('#list');
+  box.html('<div class="empty" style="grid-column:1/-1"><div class="ico">⏳</div><h4>正在加载活动</h4><p>请稍候</p></div>');
+  const data = await request('/api/activities?' + params.join('&'));
+  if (!data || !data.list) { box.html(''); return; }
+  renderStat(data.list);
+  if (!data.list.length) {
+    box.html('<div class="empty" style="grid-column:1/-1"><div class="ico">◌</div><h4>没有找到符合条件的活动</h4><p>换个关键词或分类再试试</p></div>');
+    return;
+  }
+  box.html(data.list.map(cardHtml).join(''));
+}
+
+async function detail(id) {
+  const a = await request('/api/activities/' + id);
+  // 报名前冲突预检：只有登录用户才有已报活动可比较
+  let conflictHtml = '';
+  if (currentUser) {
+    try {
+      const cf = await request('/api/activities/' + id + '/conflict');
+      if (cf && cf.length) {
+        conflictHtml = '<div class="alert-box warn"><strong>时间冲突：</strong>你已报名「' + cf[0].title +
+          '」（' + fmtTime(cf[0].startTime) + ' – ' + fmtTime(cf[0].endTime) + '），与本活动时间重叠，系统将拒绝报名。</div>';
+      }
+    } catch (e) { /* 预检失败不阻断查看详情 */ }
+  }
+  const full = (a.registeredCount || 0) >= (a.capacity || 0);
+  const waitHtml = full
+    ? '<div class="alert-box info">该活动名额已满，报名后将进入<strong>候补队列</strong>并分配排队序号（当前候补 ' + (a.waitlistCount || 0) + ' 人）。</div>'
+    : '';
+  $('#mTitle').text(a.title);
+  $('#mBody').html(`
+    <div class="detail-grid">
+      <div class="detail-item"><div class="k">活动分类</div><div class="v">${a.categoryName || '未分类'}</div></div>
+      <div class="detail-item"><div class="k">举办方</div><div class="v">${a.organizer || '-'}</div></div>
+      <div class="detail-item"><div class="k">活动地点</div><div class="v">${a.location || '-'}</div></div>
+      <div class="detail-item"><div class="k">报名截止</div><div class="v">${fmtTime(a.signupDeadline)}</div></div>
+      <div class="detail-item"><div class="k">活动时间</div><div class="v">${fmtTime(a.startTime)} ~ ${fmtTime(a.endTime)}</div></div>
+      <div class="detail-item"><div class="k">报名情况</div><div class="v">${a.registeredCount || 0} / ${a.capacity} 人 · 候补 ${a.waitlistCount || 0} 人</div></div>
+      <div class="detail-item"><div class="k">活动状态</div><div class="v">${statusText(a.status)}</div></div>
+      <div class="detail-item"><div class="k">我的报名</div><div class="v">${a.myStatus ? statusText(a.myStatus) + (a.myQueueNo ? '（第 ' + a.myQueueNo + ' 位）' : '') : '尚未报名'}</div></div>
+    </div>
+    <div class="detail-desc">${a.description || '主办方暂未填写活动详情。'}</div>
+    ${conflictHtml}${waitHtml}
+    <div id="rvBox" style="margin-top:18px"></div>`);
+  new bootstrap.Modal('#detailModal').show();
+  loadReviews(id);
+}
+
+function escHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+async function loadReviews(activityId) {
+  const box = $('#rvBox');
+  box.html('<div style="color:#8a93a6;font-size:13px">评价加载中…</div>');
+  let data = null;
+  try { data = await request('/api/activities/' + activityId + '/reviews'); }
+  catch (e) { box.html(''); return; }
+  const list = (data && data.list) || [];
+  if (!list.length) {
+    box.html('<div style="border-top:1px solid #eef1f6;padding-top:14px;color:#8a93a6;font-size:13px">暂无评价，活动结束并签到后可在“我的报名”中评价。</div>');
+    return;
+  }
+  const avg = data.avgRating != null && Number(data.reviewCount) > 0
+    ? Number(data.avgRating)
+    : list.reduce((s, r) => s + (r.rating || 0), 0) / list.length;
+  box.html(
+    '<div style="border-top:1px solid #eef1f6;padding-top:14px">' +
+      '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">' +
+        '<b style="font-size:15px">活动评价</b>' +
+        '<span style="font-size:22px;font-weight:800;color:#f5a623">' + avg.toFixed(1) + '</span>' +
+        '<span style="color:#f5a623;letter-spacing:2px">' +
+          '★'.repeat(Math.round(avg)) + '☆'.repeat(5 - Math.round(avg)) + '</span>' +
+        '<span class="sub">共 ' + list.length + ' 条</span>' +
+      '</div>' +
+      list.map(r =>
+        '<div style="border:1px solid #eef1f6;border-radius:10px;padding:10px 12px;margin-bottom:8px">' +
+          '<div style="display:flex;justify-content:space-between;gap:10px">' +
+            '<b style="font-size:13.5px">' + escHtml(r.realName || r.username || '匿名') + '</b>' +
+            '<span style="color:#f5a623;letter-spacing:2px;font-size:13px">' +
+              '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating) + '</span>' +
+          '</div>' +
+          (r.content ? '<div style="font-size:13px;color:#475569;margin:6px 0;line-height:1.7;white-space:pre-wrap">' + escHtml(r.content) + '</div>' : '') +
+          '<div class="sub">' + fmtTime(r.createTime) + '</div>' +
+        '</div>').join('') +
+    '</div>');
+}
+
+async function register(id) {
+  if (!currentUser) { alert('请先登录后再报名'); location.href = '/login.html'; return; }
+  try {
+    const data = await request('/api/activities/' + id + '/register', { method: 'POST' });
+    alert((data && data.message) || '报名成功，等待管理员审核');
+    loadList();
+    loadReco();
+  } catch (e) { alert(e.message); }
+}
+
+async function loadReco() {
+  if (!currentUser) { return; }
+  const wrap = $('#recoWrap');
+  let list = [];
+  try { list = await request('/api/recommend?limit=4'); } catch (e) { return; }
+  if (!list || !list.length) { wrap.hide(); return; }
+  wrap.show();
+  $('#recoList').html(list.map(function (it) {
+    const a = it.activity;
+    const left = Math.max(0, (a.capacity || 0) - (a.registeredCount || 0));
+    return '<article class="reco-card" onclick="detail(' + a.id + ')">' +
+      '<div class="rt">' + a.title + '</div>' +
+      '<div class="meta"><span>' + (a.categoryName || '') + '</span><span>' + fmtTime(a.startTime) +
+        '</span><span>余位 ' + left + '</span></div>' +
+      '<div class="reason">' + it.reason + '</div>' +
+      '<div class="foot-row"><span class="score">匹配度 ' + it.score + '</span>' +
+      '<div class="btns"><button class="btn-xs outline" data-act="' + a.id + '">查看</button></div></div>' +
+      '</article>';
+  }).join(''));
+}
+
+$(async function () {
+  if (window.userReady) { await window.userReady; }
+  loadCategories();
+  $('#btnSearch').on('click', loadList);
+  $('#categoryId').on('change', function () { loadList(); });
+  $('#keyword').on('keydown', function (e) { if (e.key === 'Enter') { loadList(); } });
+  loadList();
+  loadReco();
+});
+</script>
+</body>
+</html>

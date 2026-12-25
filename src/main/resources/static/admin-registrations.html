@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>报名审核 · 校园活动管理系统</title>
+  <link href="/vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="/css/style.css?v=9" rel="stylesheet">
+</head>
+<body>
+<script src="/vendor/jquery.min.js"></script>
+<script src="/vendor/bootstrap.bundle.min.js"></script>
+<script src="/js/app.js?v=9"></script>
+
+<nav class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/activities.html">
+      <span class="brand-mark">CA</span>
+      <span class="brand-text"><b>校园活动管理系统</b><small>CAMPUS ACTIVITY</small></span>
+    </a>
+    <div class="navlinks">
+      <a href="/activities.html">活动浏览</a>
+      <a href="/my.html" class="d-none auth-only">我的报名</a>
+      <a href="/admin-activities.html" id="navAdminAct" class="d-none">活动管理</a>
+      <a href="/admin-registrations.html" id="navAdminReg" class="d-none">报名审核</a>
+      <a href="/stats.html" class="d-none auth-only">统计看板</a>
+    </div>
+    <div class="navright" id="navRight"></div>
+  </div>
+</nav>
+
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>报名审核与签到</h1>
+      <p>通过时若名额已满会自动转入候补队列；活动当天对已通过学生逐个签到核销，签到自动加信用分。</p>
+    </div>
+  </div>
+
+  <div class="card-panel">
+    <div class="card-panel-head">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <span style="font-size:13px;color:#475569;font-weight:600">选择活动</span>
+        <select id="actSel" class="sel" style="min-width:320px"></select>
+        <button class="btn-xs outline" id="btnExport" title="导出该活动报名名单与签到记录（Excel）">⬇ 导出 Excel</button>
+      </div>
+      <div class="mini-metrics" id="metrics"></div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>报名编号</th><th>学生</th><th>学号</th><th>报名时间</th><th>状态</th><th>到场</th><th>备注</th><th>操作</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<div class="foot"><span>第三组 · 校园活动管理系统</span><span>Spring Boot · MyBatis · MySQL</span></div>
+
+<script>
+async function loadActs() {
+  const data = await request('/api/activities?size=50');
+  const sel = $('#actSel'); sel.empty();
+  ((data && data.list) || []).forEach(function (a) {
+    sel.append('<option value="' + a.id + '">' + a.title + '（' + statusText(a.status) + '）</option>');
+  });
+  sel.on('change', function () { loadSummary(); loadRegs(); });
+  loadSummary();
+  loadRegs();
+}
+
+async function loadSummary() {
+  const aid = $('#actSel').val();
+  if (!aid) return;
+  const s = await request('/api/stats/activities/' + aid);
+  if (!s) return;
+  const full = (s.approved || 0) >= (s.capacity || 0);
+  $('#metrics').html(
+    '<span class="m"><b>' + (s.signups || 0) + '</b>报名</span>' +
+    '<span class="m"><b>' + (s.approved || 0) + '</b>通过 / 名额 ' + (s.capacity || 0) + '</span>' +
+    '<span class="m"><b>' + (s.waitlist || 0) + '</b>候补' + (full ? '（已满）' : '') + '</span>' +
+    '<span class="m"><b>' + (s.attended || 0) + '</b>到场 · 到场率 ' + (s.attendRate || 0) + '%</span>');
+}
+
+async function loadRegs() {
+  const aid = $('#actSel').val();
+  const tb = $('#tbody'); tb.empty();
+  if (!aid) return;
+  const list = await request('/api/activities/' + aid + '/registrations');
+  if (!list || !list.length) {
+    tb.html('<tr><td colspan="8"><div class="empty"><div class="ico">◌</div><h4>该活动暂时没有报名记录</h4><p>学生报名后会实时出现在这里</p></div></td></tr>');
+    return;
+  }
+  list.forEach(function (r) {
+    let ops = '<span style="color:#94a3b8">—</span>';
+    if (r.status === 'PENDING') {
+      ops = '<div class="ops"><button class="btn-xs ok" onclick="review(' + r.id + ',true)">通过</button>' +
+            '<button class="btn-xs danger" onclick="review(' + r.id + ',false)">驳回</button></div>';
+    } else if (r.status === 'APPROVED' && r.checkedIn !== 1) {
+      ops = '<button class="btn-xs outline" onclick="checkin(' + r.id + ')">签到</button>';
+    }
+    const state = '<span class="' + statusPill(r.status) + '">' + statusText(r.status) + '</span>' +
+      (r.status === 'WAITLIST' && r.queueNo ? '<div class="sub">第 ' + r.queueNo + ' 位</div>' : '');
+    const attend = r.checkedIn === 1
+      ? '<span class="pill pill-green">已签到</span>' +
+        (r.checkinTime ? '<div class="sub">' + fmtTime(r.checkinTime) + '</div>' : '')
+      : '<span class="pill pill-gray">未签到</span>';
+    tb.append('<tr>' +
+      '<td class="id-cell">#' + r.id + '</td>' +
+      '<td class="title-cell">' + (r.realName || r.userName || '-') + '<span class="sub">' + (r.username || '') + ' · 信用 ' + (r.creditScore === null || r.creditScore === undefined ? 100 : r.creditScore) + '</span></td>' +
+      '<td>' + (r.studentNo || '-') + '</td>' +
+      '<td class="id-cell">' + fmtTime(r.applyTime) + '</td>' +
+      '<td>' + state + '</td>' +
+      '<td>' + attend + '</td>' +
+      '<td>' + (r.remark || '-') + '</td>' +
+      '<td>' + ops + '</td></tr>');
+  });
+}
+
+async function review(id, approved) {
+  const remark = approved ? '审核通过' : (prompt('驳回原因（可选）') || '不符合报名要求');
+  try {
+    const res = await request('/api/registrations/' + id + '/review', { method: 'PUT', body: JSON.stringify({ approved: approved, remark: remark }) });
+    if (res && res.status === 'WAITLIST') {
+      alert(res.message + '（系统已自动发通知给学生）');
+    }
+    loadSummary(); loadRegs();
+  } catch (e) { alert(e.message || '审核失败'); }
+}
+
+async function checkin(id) {
+  try {
+    await request('/api/registrations/' + id + '/checkin', { method: 'PUT' });
+    loadSummary(); loadRegs();
+  } catch (e) { alert(e.message || '签到失败'); }
+}
+
+$('#btnExport').on('click', function () {
+  const aid = $('#actSel').val();
+  if (!aid) { alert('请先选择活动'); return; }
+  // 浏览器直接携带会话 Cookie 下载文件
+  window.location.href = '/api/admin/activities/' + aid + '/export';
+});
+
+$(async function () {
+  if (window.userReady) { await window.userReady; }
+  loadActs();
+});
+</script>
+</body>
+</html>

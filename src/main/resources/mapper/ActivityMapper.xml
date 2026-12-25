@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.group3.activity.mapper.ActivityMapper">
+
+    <resultMap id="activityMap" type="com.group3.activity.entity.Activity">
+        <id column="id" property="id"/>
+        <result column="title" property="title"/>
+        <result column="category_id" property="categoryId"/>
+        <result column="organizer" property="organizer"/>
+        <result column="location" property="location"/>
+        <result column="start_time" property="startTime"/>
+        <result column="end_time" property="endTime"/>
+        <result column="signup_deadline" property="signupDeadline"/>
+        <result column="capacity" property="capacity"/>
+        <result column="description" property="description"/>
+        <result column="cover_image" property="coverImage"/>
+        <result column="status" property="status"/>
+        <result column="creator_id" property="creatorId"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="category_name" property="categoryName"/>
+        <result column="creator_name" property="creatorName"/>
+        <result column="registered_count" property="registeredCount"/>
+        <result column="waitlist_count" property="waitlistCount"/>
+        <result column="my_status" property="myStatus"/>
+        <result column="my_queue_no" property="myQueueNo"/>
+        <result column="view_count" property="viewCount"/>
+    </resultMap>
+
+    <sql id="baseFrom">
+        from activity a
+        left join activity_category c on c.id = a.category_id
+        left join sys_user u on u.id = a.creator_id
+    </sql>
+
+    <sql id="whereCondition">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                and (a.title like concat('%', #{keyword}, '%') or a.location like concat('%', #{keyword}, '%'))
+            </if>
+            <if test="categoryId != null">
+                and a.category_id = #{categoryId}
+            </if>
+            <if test="status != null and status != ''">
+                and a.status = #{status}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultMap="activityMap">
+        select a.id, a.title, a.category_id, a.organizer, a.location, a.start_time, a.end_time,
+               a.signup_deadline, a.capacity, a.description, a.cover_image, a.view_count, a.status, a.creator_id,
+               a.create_time, a.update_time, c.category_name, u.real_name as creator_name,
+               (select count(*) from activity_registration r where r.activity_id = a.id and r.status = 'APPROVED') as registered_count,
+               (select count(*) from activity_registration r where r.activity_id = a.id and r.status = 'WAITLIST') as waitlist_count
+        <include refid="baseFrom"/>
+        <include refid="whereCondition"/>
+        order by a.create_time desc
+        limit #{offset}, #{size}
+    </select>
+
+    <select id="countPage" resultType="long">
+        select count(*) <include refid="baseFrom"/>
+        <include refid="whereCondition"/>
+    </select>
+
+    <select id="selectById" resultMap="activityMap">
+        select a.id, a.title, a.category_id, a.organizer, a.location, a.start_time, a.end_time,
+               a.signup_deadline, a.capacity, a.description, a.cover_image, a.view_count, a.status, a.creator_id,
+               a.create_time, a.update_time, c.category_name, u.real_name as creator_name,
+               (select count(*) from activity_registration r where r.activity_id = a.id and r.status = 'APPROVED') as registered_count,
+               (select count(*) from activity_registration r where r.activity_id = a.id and r.status = 'WAITLIST') as waitlist_count,
+               (select r.status from activity_registration r where r.activity_id = a.id and r.user_id = #{userId} limit 1) as my_status,
+               (select r.queue_no from activity_registration r where r.activity_id = a.id and r.user_id = #{userId} limit 1) as my_queue_no
+        <include refid="baseFrom"/>
+        where a.id = #{id}
+    </select>
+
+    <!-- 行级悲观锁：必须在事务内调用，锁定该活动行直至提交，串行化名额判断与状态变更 -->
+    <select id="selectForUpdate" resultMap="activityMap">
+        select * from activity where id = #{id} for update
+    </select>
+
+    <select id="selectStartRemindCandidates" resultMap="activityMap">
+        select * from activity
+        where status = 'PUBLISHED'
+          and start_reminded = 0
+          and start_time is not null
+          and start_time &gt;= #{now}
+          and start_time &lt;= #{windowEnd}
+    </select>
+
+    <update id="markStartReminded">
+        update activity set start_reminded = 1 where id = #{id} and start_reminded = 0
+    </update>
+
+    <update id="closeEndedActivities">
+        update activity
+        set status = 'CLOSED'
+        where status = 'PUBLISHED'
+          and end_time is not null
+          and end_time &lt; #{now}
+    </update>
+
+    <insert id="insert" parameterType="com.group3.activity.entity.Activity" useGeneratedKeys="true" keyProperty="id">
+        insert into activity(title, category_id, organizer, location, start_time, end_time, signup_deadline,
+                              capacity, description, cover_image, status, creator_id)
+        values(#{title}, #{categoryId}, #{organizer}, #{location}, #{startTime}, #{endTime}, #{signupDeadline},
+               #{capacity}, #{description}, #{coverImage}, #{status}, #{creatorId})
+    </insert>
+
+    <update id="update" parameterType="com.group3.activity.entity.Activity">
+        update activity
+        set title = #{title}, category_id = #{categoryId}, organizer = #{organizer}, location = #{location},
+            start_time = #{startTime}, end_time = #{endTime}, signup_deadline = #{signupDeadline},
+            capacity = #{capacity}, description = #{description}, cover_image = #{coverImage}, status = #{status}
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        delete from activity where id = #{id}
+    </delete>
+
+    <select id="selectRank" resultMap="activityMap">
+        select a.id, a.title, a.location, a.start_time,
+               (select count(*) from activity_registration r where r.activity_id = a.id and r.status = 'APPROVED') as registered_count
+        from activity a
+        order by registered_count desc
+        limit #{limit}
+    </select>
+
+    <update id="incrementViewCount">
+        update activity set view_count = view_count + 1 where id = #{id}
+    </update>
+
+    <select id="selectRecommendCandidates" resultMap="activityMap">
+        select a.id, a.title, a.category_id, a.organizer, a.location, a.start_time, a.end_time,
+               a.signup_deadline, a.capacity, a.description, a.cover_image, a.view_count, a.status,
+               a.creator_id, a.create_time, a.update_time, c.category_name,
+               (select count(*) from activity_registration r where r.activity_id = a.id and r.status = 'APPROVED') as registered_count,
+               (select count(*) from activity_registration r where r.activity_id = a.id and r.status = 'WAITLIST') as waitlist_count
+        from activity a
+        left join activity_category c on c.id = a.category_id
+        where a.status = 'PUBLISHED'
+          and a.start_time > #{now}
+          and (a.signup_deadline is null or a.signup_deadline > #{now})
+        order by a.start_time asc
+    </select>
+
+    <select id="selectUserCategoryInterest" resultType="java.util.Map">
+        select a.category_id as categoryId, count(*) as cnt
+        from activity_registration r
+        join activity a on a.id = r.activity_id
+        where r.user_id = #{userId}
+          and r.status in ('PENDING', 'APPROVED', 'WAITLIST')
+        group by a.category_id
+    </select>
+</mapper>

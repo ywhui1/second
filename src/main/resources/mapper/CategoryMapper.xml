@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.group3.activity.mapper.CategoryMapper">
+
+    <resultMap id="categoryMap" type="com.group3.activity.entity.Category">
+        <id column="id" property="id"/>
+        <result column="category_name" property="categoryName"/>
+        <result column="description" property="description"/>
+        <result column="sort" property="sort"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <select id="selectAll" resultMap="categoryMap">
+        select id, category_name, description, sort, create_time
+        from activity_category order by sort asc, id asc
+    </select>
+
+    <select id="selectById" resultMap="categoryMap">
+        select id, category_name, description, sort, create_time
+        from activity_category where id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="com.group3.activity.entity.Category" useGeneratedKeys="true" keyProperty="id">
+        insert into activity_category(category_name, description, sort)
+        values(#{categoryName}, #{description}, #{sort})
+    </insert>
+
+    <update id="update" parameterType="com.group3.activity.entity.Category">
+        update activity_category
+        set category_name = #{categoryName}, description = #{description}, sort = #{sort}
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        delete from activity_category where id = #{id}
+    </delete>
+</mapper>
