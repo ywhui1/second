@@ -11,7 +11,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * WebSocket 在线连接管理：按用户编号维护其全部标签页连接，支持单点/多端推送。
+ * WebSocket 在线连接管理：按用户编号维护其全部标签页连接，支持单点/多端推送；
+ * 同时维护管理员连接集合，用于报名、审核、签到等管理事件的实时广播。
  */
 @Component
 public class WsSessionManager {
@@ -19,6 +20,7 @@ public class WsSessionManager {
     private static final Logger log = LoggerFactory.getLogger(WsSessionManager.class);
 
     private final ConcurrentHashMap<Integer, Set<WebSocketSession>> userSessions = new ConcurrentHashMap<>();
+    private final Set<WebSocketSession> adminSessions = ConcurrentHashMap.newKeySet();
 
     public void add(Integer userId, WebSocketSession session) {
         if (userId == null) {
@@ -29,7 +31,16 @@ public class WsSessionManager {
                 userSessions.get(userId).size());
     }
 
+    /** 建立连接并登记角色，管理员连接进入广播集合 */
+    public void add(Integer userId, String role, WebSocketSession session) {
+        add(userId, session);
+        if ("ADMIN".equals(role)) {
+            adminSessions.add(session);
+        }
+    }
+
     public void remove(Integer userId, WebSocketSession session) {
+        adminSessions.remove(session);
         if (userId == null) {
             return;
         }
@@ -49,17 +60,37 @@ public class WsSessionManager {
             return;
         }
         for (WebSocketSession session : set) {
-            if (!session.isOpen()) {
+            sendQuietly(session, payload, userId);
+        }
+    }
+
+    /** 向所有在线管理员广播管理事件（报名/审核/签到动态） */
+    public void broadcastAdmins(String payload) {
+        if (adminSessions.isEmpty()) {
+            return;
+        }
+        for (WebSocketSession session : adminSessions) {
+            sendQuietly(session, payload, null);
+        }
+    }
+
+    private void sendQuietly(WebSocketSession session, String payload, Integer userId) {
+        if (!session.isOpen()) {
+            adminSessions.remove(session);
+            if (userId != null) {
                 remove(userId, session);
-                continue;
             }
-            try {
-                // 同一 session 的并发发送需加锁，避免 TEXT_PARTIAL_WRITING
-                synchronized (session) {
-                    session.sendMessage(new TextMessage(payload));
-                }
-            } catch (IOException e) {
-                log.debug("WS 推送失败 userId={} sessionId={}: {}", userId, session.getId(), e.getMessage());
+            return;
+        }
+        try {
+            // 同一 session 的并发发送需加锁，避免 TEXT_PARTIAL_WRITING
+            synchronized (session) {
+                session.sendMessage(new TextMessage(payload));
+            }
+        } catch (IOException e) {
+            log.debug("WS 推送失败 userId={} sessionId={}: {}", userId, session.getId(), e.getMessage());
+            adminSessions.remove(session);
+            if (userId != null) {
                 remove(userId, session);
             }
         }
@@ -67,5 +98,9 @@ public class WsSessionManager {
 
     public int onlineCount() {
         return userSessions.size();
+    }
+
+    public int adminCount() {
+        return adminSessions.size();
     }
 }

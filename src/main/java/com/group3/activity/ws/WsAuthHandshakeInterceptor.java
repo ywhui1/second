@@ -20,6 +20,7 @@ import java.util.Map;
 public class WsAuthHandshakeInterceptor implements HandshakeInterceptor {
 
     public static final String USER_ID_ATTR = "wsUserId";
+    public static final String USER_ROLE_ATTR = "wsUserRole";
 
     @Override
     public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response,
@@ -30,6 +31,7 @@ public class WsAuthHandshakeInterceptor implements HandshakeInterceptor {
                 User user = (User) session.getAttribute("currentUser");
                 if (user != null) {
                     attributes.put(USER_ID_ATTR, user.getId());
+                    attributes.put(USER_ROLE_ATTR, user.getRole());
                     return true;
                 }
             }

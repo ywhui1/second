@@ -18,7 +18,7 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
-        sessionManager.add(currentUserId(session), session);
+        sessionManager.add(currentUserId(session), currentRole(session), session);
     }
 
     @Override
@@ -29,5 +29,10 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
     private Integer currentUserId(WebSocketSession session) {
         Object id = session.getAttributes().get(WsAuthHandshakeInterceptor.USER_ID_ATTR);
         return id instanceof Integer ? (Integer) id : null;
+    }
+
+    private String currentRole(WebSocketSession session) {
+        Object role = session.getAttributes().get(WsAuthHandshakeInterceptor.USER_ROLE_ATTR);
+        return role == null ? null : role.toString();
     }
 }

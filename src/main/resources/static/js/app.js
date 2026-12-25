@@ -156,6 +156,13 @@ function connectWs() {
   ws.onmessage = function (ev) {
     let msg;
     try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    if (msg.channel === 'ADMIN_EVENT') {
+      // 管理页可挂载 window.onAdminEvent 渲染实时动态；其他页面忽略，不打扰管理员
+      if (typeof window.onAdminEvent === 'function') {
+        try { window.onAdminEvent(msg); } catch (e) { /* 页面渲染异常不影响连接 */ }
+      }
+      return;
+    }
     if (msg.channel !== 'NOTICE') { return; }
     if (typeof msg.unread === 'number') {
       $('#noticeDot').removeClass('d-none').text(msg.unread > 99 ? '99+' : msg.unread);

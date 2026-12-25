@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>活动浏览 · 校园活动管理系统</title>
   <link href="/vendor/bootstrap.min.css" rel="stylesheet">
-  <link href="/css/style.css?v=9" rel="stylesheet">
+  <link href="/css/style.css?v=10" rel="stylesheet">
 </head>
 <body>
 <script src="/vendor/jquery.min.js"></script>
 <script src="/vendor/bootstrap.bundle.min.js"></script>
 <script src="/vendor/echarts.min.js"></script>
-<script src="/js/app.js?v=9"></script>
+<script src="/js/app.js?v=10"></script>
 
 <nav class="topbar">
   <div class="topbar-inner">
@@ -108,7 +108,7 @@ function cardHtml(a) {
         <li><i>◈</i>${a.organizer || '未填写举办方'}</li>
         <li><i>◎</i>${a.location || '地点待定'}</li>
         <li><i>◷</i>${fmtTime(a.startTime)} 至 ${fmtTime(a.endTime)}</li>
-        <li><i>⚑</i>报名截止 ${deadline}</li>
+        <li><i>⚑</i>报名截止 ${deadline} <span class="countdown" data-deadline="${a.signupDeadline || ''}" data-status="${a.status || ''}"></span></li>
       </ul>
       <div class="cap">
         <div class="cap-top"><span>已报名 <b>${reg}</b> / ${cap} 人</span><span>${pct}%</span></div>
@@ -139,7 +139,39 @@ async function loadList() {
     return;
   }
   box.html(data.list.map(cardHtml).join(''));
+  updateCountdowns();
 }
+
+// 报名截止倒计时：24 小时内红色脉冲，截止后置灰
+function countdownState(iso, status) {
+  if (status && status !== 'PUBLISHED') {
+    return { cls: 'closed', txt: status === 'CLOSED' ? '报名已结束' : '活动已取消' };
+  }
+  if (!iso) { return null; }
+  const end = new Date(iso).getTime();
+  if (isNaN(end)) { return null; }
+  const diff = end - Date.now();
+  if (diff <= 0) { return { cls: 'closed', txt: '报名已截止' }; }
+  const d = Math.floor(diff / 86400000);
+  const h = Math.floor(diff % 86400000 / 3600000);
+  const m = Math.floor(diff % 3600000 / 60000);
+  const s = Math.floor(diff % 60000 / 1000);
+  let txt;
+  if (d > 0) { txt = '剩 ' + d + ' 天 ' + h + ' 小时'; }
+  else if (h > 0) { txt = '剩 ' + h + ' 小时 ' + m + ' 分'; }
+  else { txt = '剩 ' + m + ' 分 ' + s + ' 秒'; }
+  return { cls: diff < 86400000 ? 'urgent' : '', txt: '⏱ ' + txt };
+}
+function updateCountdowns() {
+  document.querySelectorAll('.countdown[data-deadline]').forEach(function (el) {
+    const r = countdownState(el.dataset.deadline, el.dataset.status);
+    if (!r) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    el.className = 'countdown ' + r.cls;
+    el.textContent = r.txt;
+  });
+}
+setInterval(updateCountdowns, 1000);
 
 async function detail(id) {
   const a = await request('/api/activities/' + id);
