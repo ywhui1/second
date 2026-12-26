@@ -1,0 +1,27 @@
+server:
+  port: 8080
+  servlet:
+    session:
+      timeout: 8h
+
+spring:
+  application:
+    name: campus-activity-system
+  datasource:
+    # 生产环境请使用独立数据库账号与强密码，并仅监听 127.0.0.1
+    url: jdbc:mysql://127.0.0.1:3306/campus_activity?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: campus_app
+    password: CHANGE_ME_STRONG_PASSWORD
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.group3.activity.entity
+  configuration:
+    map-underscore-to-camel-case: true
+
+logging:
+  level:
+    com.group3.activity: info
+  file:
+    name: /opt/campus-activity/logs/app.log

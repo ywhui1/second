@@ -1,0 +1,17 @@
+[Unit]
+Description=Campus Activity Management System (Spring Boot)
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/campus-activity
+# 如 java 路径不同，用 `which java` 查询后替换
+ExecStart=/usr/bin/java -Xms256m -Xmx768m -jar /opt/campus-activity/campus-activity.jar \
+  --spring.config.location=file:/opt/campus-activity/application-prod.yml
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
